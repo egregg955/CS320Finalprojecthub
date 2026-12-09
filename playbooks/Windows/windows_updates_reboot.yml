@@ -1,0 +1,28 @@
+---
+- name: Check, Install Windows Updates, and Handle Reboots
+  hosts: windows
+  gather_facts: false
+
+  tasks:
+    - name: Search and install critical and security Windows updates
+      ansible.windows.win_updates:
+        category_names:
+          - CriticalUpdates
+          - SecurityUpdates
+          - UpdateRollups
+        state: installed
+        reboot: true
+        reboot_timeout: 1200
+      register: update_result
+
+    - name: Ensure system is fully responsive post-reboot
+      ansible.windows.win_ping:
+
+    - name: Display Post-Update Summary
+      ansible.builtin.debug:
+        msg:
+          - "Updates Found: {{ update_result.found_update_count }}"
+          - "Updates Installed: {{ update_result.installed_update_count }}"
+          - "Reboot Required & Completed: {{ update_result.reboot_required }}"
+
+

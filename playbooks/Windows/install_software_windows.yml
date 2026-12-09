@@ -1,0 +1,29 @@
+---
+- name: Install Core Windows Applications Silently
+  hosts: windows
+  gather_facts: true
+
+  tasks:
+    - name: Ensure Chocolatey package manager is installed
+      chocolatey.chocolatey.win_chocolatey:
+        name: chocolatey
+        state: present
+
+    - name: Install required applications without user interaction
+      chocolatey.chocolatey.win_chocolatey:
+        name:
+          - googlechrome
+          - firefox
+          - office365business
+          - vlc
+        state: present
+        ignore_checksums: false
+      register: software_install
+
+    - name: Check if a reboot is required by installers or Windows components
+      ansible.windows.win_reboot:
+        msg: "Rebooting after software installation as required by Windows."
+        reboot_timeout: 600
+      when: software_install.reboot_required | default(false)
+
+

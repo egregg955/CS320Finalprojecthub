@@ -1,0 +1,49 @@
+---
+- name: Configure and Verify Windows Security Settings
+  hosts: windows
+  gather_facts: false
+
+  tasks:
+    - name: Configure Windows Firewall rule for required management service (WinRM HTTPS)
+      community.windows.win_firewall_rule:
+        name: "Ansible-Allow-WinRM-HTTPS"
+        localport: 5986
+        action: allow
+        direction: in
+        protocol: tcp
+        profiles: domain,private
+        state: present
+        enabled: true
+      register: firewall_config
+
+    - name: Enable Microsoft Defender Real-Time Protection
+      ansible.windows.win_powershell:
+        script: |
+          Set-MpPreference -DisableRealtimeMonitoring $false
+          $status = Get-MpComputerStatus
+          $Ansible.Result = @{
+            RealTimeProtectionEnabled = $status.RealTimeProtectionEnabled
+            AntivirusEnabled = $status.AntivirusEnabled
+          }
+      register: defender_status
+
+    - name: Verify Firewall Rule is Active
+      ansible.windows.win_powershell:
+        script: |
+          $rule = Get-NetFirewallRule -DisplayName "Ansible-Allow-WinRM-HTTPS" -ErrorAction SilentlyContinue
+          $Ansible.Result = @{
+            RuleExists = ($null -ne $rule)
+            Enabled = [string]$rule.Enabled
+            Action = [string]$rule.Action
+          }
+      register: firewall_verify
+
+    - name: Display Security Configuration Verification Report
+      ansible.builtin.debug:
+        msg:
+          - "=== WINDOWS SECURITY VERIFICATION ==="
+          - "Firewall Rule 'Ansible-Allow-WinRM-HTTPS' Active: {{ firewall_verify.result.RuleExists }} (Enabled: {{ firewall_verify.result.Enabled }})"
+          - "Microsoft Defender Real-Time Protection Active: {{ defender_status.result.RealTimeProtectionEnabled }}"
+          - "Overall Security Status: {{ 'SUCCESS' if (firewall_verify.result.Enabled == 'True' and defender_status.result.RealTimeProtectionEnabled == true) else 'FAILED' }}"
+
+

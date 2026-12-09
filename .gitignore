@@ -1,0 +1,24 @@
+# Ansible Vault & Secrets
+vault_pass.txt
+.vault_pass
+*.secret.yml
+*secrets*.yml
+
+# BitLocker Recovery Keys & Security Certificates
+*.key
+*.bek
+*.pem
+*.pfx
+recovery_keys/
+bitlocker_keys/
+
+# Ansible Temporary & Retry Files
+*.retry
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+

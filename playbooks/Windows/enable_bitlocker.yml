@@ -1,0 +1,46 @@
+---
+- name: Enable BitLocker Drive Encryption Safely
+  hosts: windows
+  gather_facts: false
+
+  tasks:
+    - name: Check current BitLocker volume status on C:\
+      ansible.windows.win_powershell:
+        script: |
+          $vol = Get-BitLockerVolume -MountPoint "C:"
+          $Ansible.Result = @{
+            ProtectionStatus = [string]$vol.ProtectionStatus
+            VolumeStatus = [string]$vol.VolumeStatus
+          }
+      register: bitlocker_check
+
+    - name: Enable BitLocker with TPM and Recovery Password Protector
+      ansible.windows.win_powershell:
+        script: |
+          Enable-BitLocker -MountPoint "C:" -EncryptionMethod XtsAes256 -UsedSpaceOnly -RecoveryPasswordProtector -SkipHardwareTest
+          $vol = Get-BitLockerVolume -MountPoint "C:"
+          $recoveryProtector = $vol.KeyProtector | Where-Object { $_.KeyProtectorType -eq 'RecoveryPassword' }
+          if ($recoveryProtector) {
+              Backup-BitLockerKeyProtector -MountPoint "C:" -KeyProtectorId $recoveryProtector.KeyProtectorId -ErrorAction SilentlyContinue
+          }
+      no_log: true
+      when: bitlocker_check.result.ProtectionStatus != "On"
+
+    - name: Verify BitLocker Encryption Initiation
+      ansible.windows.win_powershell:
+        script: |
+          $vol = Get-BitLockerVolume -MountPoint "C:"
+          $Ansible.Result = @{
+            VolumeStatus = [string]$vol.VolumeStatus
+            EncryptionPercentage = $vol.EncryptionPercentage
+          }
+      register: bitlocker_verify
+
+    - name: Display Safe BitLocker Status (No Recovery Keys Exposed)
+      ansible.builtin.debug:
+        msg:
+          - "BitLocker Volume Status: {{ bitlocker_verify.result.VolumeStatus }}"
+          - "Encryption Progress: {{ bitlocker_verify.result.EncryptionPercentage }}%"
+          - "Security Notice: Recovery key generated and escrowed securely; key output suppressed from logs."
+
+

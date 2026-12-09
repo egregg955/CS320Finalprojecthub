@@ -1,0 +1,45 @@
+---
+- name: Gather and Display Windows System Resource Metrics
+  hosts: windows
+  gather_facts: true
+
+  tasks:
+    - name: Collect CPU, Memory, and Disk Utilization via PowerShell
+      ansible.windows.win_powershell:
+        script: |
+          $cpuLoad = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+
+          $os = Get-CimInstance Win32_OperatingSystem
+          $totalMemGB = [math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
+          $freeMemGB = [math]::Round($os.FreePhysicalMemory / 1MB, 2)
+          $usedMemGB = [math]::Round($totalMemGB - $freeMemGB, 2)
+          $memPercent = [math]::Round(($usedMemGB / $totalMemGB) * 100, 1)
+
+          $disks = Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+            $sizeGB = [math]::Round($_.Size / 1GB, 2)
+            $freeGB = [math]::Round($_.FreeSpace / 1GB, 2)
+            $usedGB = [math]::Round($sizeGB - $freeGB, 2)
+            $pctUsed = if ($sizeGB -gt 0) { [math]::Round(($usedGB / $sizeGB) * 100, 1) } else { 0 }
+            "$($_.DeviceID) Used: $usedGB GB / $sizeGB GB ($pctUsed%)"
+          }
+
+          $Ansible.Result = @{
+            CPU_Load_Percent = $cpuLoad
+            Memory_Summary   = "$usedMemGB GB / $totalMemGB GB ($memPercent% used)"
+            Disk_Summary     = $disks
+          }
+      register: sys_metrics
+
+    - name: Display Formatted System Health Report
+      ansible.builtin.debug:
+        msg:
+          - "=================================================="
+          - " SYSTEM RESOURCE REPORT: {{ inventory_hostname }}"
+          - " OS: {{ ansible_distribution }} ({{ ansible_architecture }})"
+          - "=================================================="
+          - " CPU Utilization    : {{ sys_metrics.result.CPU_Load_Percent }}%"
+          - " Memory Utilization : {{ sys_metrics.result.Memory_Summary }}"
+          - " Disk Utilization   : {{ sys_metrics.result.Disk_Summary | join(' | ') }}"
+          - "=================================================="
+
+
